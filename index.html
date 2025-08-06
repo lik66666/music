@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>音乐播放器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <h1 class="text-4xl font-bold text-center mb-8 text-indigo-600">音乐播放器</h1>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+            <!-- 专辑封面 -->
+            <div class="flex flex-col md:flex-row items-center gap-6">
+                <div class="w-64 h-64 rounded-full overflow-hidden shadow-md">
+                    <img id="album-cover" src="https://picsum.photos/256/256" alt="专辑封面" class="w-full h-full object-cover">
+                </div>
+
+                <div class="text-center md:text-left">
+                    <h2 id="song-title" class="text-2xl font-bold mb-2">歌曲标题</h2>
+                    <p id="song-artist" class="text-gray-600 mb-4">艺术家</p>
+                    <p id="song-album" class="text-gray-500">专辑</p>
+                </div>
+            </div>
+
+            <!-- 进度条 -->
+            <div class="mt-8">
+                <div class="flex justify-between text-sm text-gray-500 mb-2">
+                    <span id="current-time">00:00</span>
+                    <span id="total-time">00:00</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="progress-bar" class="bg-indigo-600 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- 控制按钮 -->
+            <div class="flex justify-center items-center gap-6 mt-8">
+                <button id="prev-btn" class="text-gray-600 hover:text-indigo-600 transition">
+                    <i class="fa fa-step-backward text-2xl"></i>
+                </button>
+                <button id="play-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-full w-16 h-16 flex items-center justify-center transition">
+                    <i class="fa fa-play text-2xl"></i>
+                </button>
+                <button id="next-btn" class="text-gray-600 hover:text-indigo-600 transition">
+                    <i class="fa fa-step-forward text-2xl"></i>
+                </button>
+            </div>
+
+            <!-- 音量控制 -->
+            <div class="flex items-center justify-center gap-2 mt-6">
+                <i class="fa fa-volume-up text-gray-600"></i>
+                <input type="range" id="volume-control" min="0" max="100" value="80"
+                       class="w-32 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+            </div>
+        </div>
+
+        <!-- 播放列表 -->
+        <div class="bg-white rounded-xl shadow-lg p-6">
+            <h3 class="text-xl font-bold mb-4 text-indigo-600">播放列表</h3>
+            <ul id="playlist" class="space-y-2 max-h-64 overflow-y-auto">
+                <!-- 播放列表项将通过JavaScript动态添加 -->
+            </ul>
+        </div>
+    </div>
+
+    <audio id="audio-player" hidden></audio>
+
+    <script>
+        // 音乐播放器核心逻辑
+        const audioPlayer = document.getElementById('audio-player');
+        const playBtn = document.getElementById('play-btn');
+        const prevBtn = document.getElementById('prev-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const progressBar = document.getElementById('progress-bar');
+        const currentTimeEl = document.getElementById('current-time');
+        const totalTimeEl = document.getElementById('total-time');
+        const volumeControl = document.getElementById('volume-control');
+        const songTitleEl = document.getElementById('song-title');
+        const songArtistEl = document.getElementById('song-artist');
+        const songAlbumEl = document.getElementById('song-album');
+        const albumCoverEl = document.getElementById('album-cover');
+        const playlistEl = document.getElementById('playlist');
+
+        let currentSongIndex = 0;
+        let playlist = [];
+
+        // 格式化时间（秒 -> mm:ss）
+        function formatTime(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            seconds = Math.floor(seconds % 60);
+            return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        // 更新进度条
+        function updateProgress() {
+            const percent = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+            progressBar.style.width = `${percent}%`;
+            currentTimeEl.textContent = formatTime(audioPlayer.currentTime);
+        }
+
+        // 加载歌曲
+        function loadSong(song) {
+            audioPlayer.src = `/api/music/${song.filename}`;
+            songTitleEl.textContent = song.title;
+            songArtistEl.textContent = song.artist;
+            songAlbumEl.textContent = song.album;
+            albumCoverEl.src = song.cover || 'https://picsum.photos/256/256';
+
+            // 当歌曲加载完成后更新总时长
+            audioPlayer.onloadedmetadata = () => {
+                totalTimeEl.textContent = formatTime(audioPlayer.duration);
+            };
+        }
+
+        // 播放/暂停切换
+        function togglePlay() {
+            if (audioPlayer.paused) {
+                audioPlayer.play();
+                playBtn.innerHTML = '<i class="fa fa-pause text-2xl"></i>';
+            } else {
+                audioPlayer.pause();
+                playBtn.innerHTML = '<i class="fa fa-play text-2xl"></i>';
+            }
+        }
+
+        // 上一曲
+        function prevSong() {
+            currentSongIndex = (currentSongIndex - 1 + playlist.length) % playlist.length;
+            loadSong(playlist[currentSongIndex]);
+            audioPlayer.play();
+            playBtn.innerHTML = '<i class="fa fa-pause text-2xl"></i>';
+        }
+
+        // 下一曲
+        function nextSong() {
+            currentSongIndex = (currentSongIndex + 1) % playlist.length;
+            loadSong(playlist[currentSongIndex]);
+            audioPlayer.play();
+            playBtn.innerHTML = '<i class="fa fa-pause text-2xl"></i>';
+        }
+
+        // 调整进度
+        function setProgress(e) {
+            const width = progressBar.parentElement.clientWidth;
+            const clickX = e.offsetX;
+            const duration = audioPlayer.duration;
+            audioPlayer.currentTime = (clickX / width) * duration;
+        }
+
+        // 调整音量
+        function setVolume() {
+            audioPlayer.volume = volumeControl.value / 100;
+        }
+
+        // 从服务器加载播放列表
+        async function loadPlaylist() {
+            try {
+                const response = await fetch('/api/playlist');
+                playlist = await response.json();
+
+                if (playlist.length > 0) {
+                    // 加载第一首歌
+                    loadSong(playlist[0]);
+
+                    // 生成播放列表HTML
+                    playlistEl.innerHTML = playlist.map((song, index) => `
+                        <li class="p-3 rounded-lg hover:bg-gray-100 cursor-pointer ${index === currentSongIndex ? 'bg-indigo-50' : ''}"
+                            onclick="playSong(${index})">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <div class="font-medium">${song.title}</div>
+                                    <div class="text-sm text-gray-500">${song.artist}</div>
+                                </div>
+                                ${index === currentSongIndex ? '<i class="fa fa-play text-indigo-600"></i>' : ''}
+                            </div>
+                        </li>
+                    `).join('');
+                }
+            } catch (error) {
+                console.error('加载播放列表失败:', error);
+            }
+        }
+
+        // 播放指定索引的歌曲
+        function playSong(index) {
+            currentSongIndex = index;
+            loadSong(playlist[currentSongIndex]);
+            audioPlayer.play();
+            playBtn.innerHTML = '<i class="fa fa-pause text-2xl"></i>';
+            // 更新播放列表高亮
+            document.querySelectorAll('#playlist li').forEach((li, i) => {
+                if (i === index) {
+                    li.classList.add('bg-indigo-50');
+                    li.querySelector('i')?.classList.add('fa-play', 'text-indigo-600');
+                } else {
+                    li.classList.remove('bg-indigo-50');
+                    li.querySelector('i')?.classList.remove('fa-play', 'text-indigo-600');
+                }
+            });
+        }
+
+        // 事件监听
+        playBtn.addEventListener('click', togglePlay);
+        prevBtn.addEventListener('click', prevSong);
+        nextBtn.addEventListener('click', nextSong);
+        audioPlayer.addEventListener('timeupdate', updateProgress);
+        progressBar.parentElement.addEventListener('click', setProgress);
+        volumeControl.addEventListener('input', setVolume);
+        audioPlayer.addEventListener('ended', nextSong);
+
+        // 页面加载时加载播放列表
+        window.onload = loadPlaylist;
+    </script>
+</body>
+</html>
